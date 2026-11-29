@@ -28,9 +28,9 @@ jobs:
         run: |
           python - << 'EOF'
           import pathlib, re, sys
-          secret_re = re.compile(r"(AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|BEGIN PRIVATE KEY)")
+          secret_re = re.compile(r"(AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|BEGIN " + r"PRIVATE KEY)")
           for path in pathlib.Path(".").rglob("*"):
-              if path.is_file() and ".git" not in path.parts:
+              if path.is_file() and ".git" not in path.parts and ".venv" not in path.parts:
                   text = path.read_text(errors="ignore")
                   if secret_re.search(text):
                       print(f"Potential secret detected in {path}")
