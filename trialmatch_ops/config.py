@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from functools import lru_cache
 
 from trialmatch_ops.security.secret_manager import get_secret_manager_client
 
 
-class TaskComplexity(str, Enum):
+class TaskComplexity(StrEnum):
     """Workload classes mapped to distinct Gemini model tiers."""
 
     FAST_EXTRACTION = "fast_extraction"

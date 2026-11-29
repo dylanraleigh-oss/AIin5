@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from trialmatch_ops.security.phi_redactor import PhiRedactor
@@ -33,7 +33,7 @@ def _add_cloud_logging_severity(
     """Adds Google Cloud Logging `severity` field alongside ISO-8601 timestamp."""
     event_dict["severity"] = method_name.upper()
     event_dict.setdefault(
-        "timestamp", datetime.now(tz=timezone.utc).isoformat()
+        "timestamp", datetime.now(tz=UTC).isoformat()
     )
     return event_dict
 
@@ -43,7 +43,7 @@ class _JsonStdlibFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
-            "timestamp": datetime.now(tz=timezone.utc).isoformat(),
+            "timestamp": datetime.now(tz=UTC).isoformat(),
             "severity": record.levelname,
             "logger": record.name,
             "event": record.getMessage(),

@@ -9,6 +9,7 @@ explicit environment-variable fallback for offline local development and CI.
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from functools import lru_cache
 from typing import Any
 
@@ -63,7 +64,7 @@ class SecretManagerClient:
             The resolved secret string, or None when optional and unavailable.
         """
         if self._project_id and secret_id:
-            try:
+            with suppress(Exception):
                 client = self._get_gcp_client()
                 resource_name = (
                     f"projects/{self._project_id}/secrets/{secret_id}/versions/{version}"
@@ -72,9 +73,6 @@ class SecretManagerClient:
                 payload = response.payload.data.decode("utf-8").strip()
                 if payload:
                     return payload
-            except Exception:
-                # Fall through to explicit local-dev environment variable if permitted.
-                pass
 
         if env_fallback:
             env_value = os.getenv(env_fallback)

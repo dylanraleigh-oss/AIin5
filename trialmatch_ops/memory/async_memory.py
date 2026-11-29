@@ -8,6 +8,7 @@ background `asyncio` worker queue.
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
@@ -172,7 +173,5 @@ class AsyncMemoryConsolidator:
         if self._worker_task and not self._worker_task.done():
             await self.drain()
             self._worker_task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await self._worker_task
-            except asyncio.CancelledError:
-                pass

@@ -7,8 +7,9 @@ Trace when enabled in GCP environments.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from typing import Any, Iterator
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
+from typing import Any
 
 from trialmatch_ops.security.phi_redactor import PhiRedactor
 
@@ -48,7 +49,7 @@ def configure_distributed_tracing(
     if _TRACING_INITIALIZED:
         return
 
-    try:
+    with suppress(ImportError):
         from opentelemetry import trace  # type: ignore[import-untyped]
         from opentelemetry.sdk.resources import Resource  # type: ignore[import-untyped]
         from opentelemetry.sdk.trace import TracerProvider  # type: ignore[import-untyped]
@@ -86,8 +87,6 @@ def configure_distributed_tracing(
         resource = Resource.create({"service.name": service_name})
         provider = TracerProvider(resource=resource)
         trace.set_tracer_provider(provider)
-    except ImportError:
-        pass
 
     _TRACING_INITIALIZED = True
 
@@ -104,15 +103,13 @@ def get_tracer(name: str = "trialmatch_ops") -> Any:
 
 def get_current_trace_id() -> str:
     """Returns the hex trace ID of the active OpenTelemetry span, if any."""
-    try:
+    with suppress(Exception):
         from opentelemetry import trace  # type: ignore[import-untyped]
 
         span = trace.get_current_span()
         ctx = span.get_span_context()
         if ctx and ctx.trace_id:
             return format(ctx.trace_id, "032x")
-    except Exception:
-        pass
     return ""
 
 
@@ -131,6 +128,6 @@ def trace_span(
                     if isinstance(value, str)
                     else value
                 )
-                if isinstance(scrubbed, (str, int, float, bool)):
+                if isinstance(scrubbed, str | int | float | bool):
                     span.set_attribute(key, scrubbed)
         yield span

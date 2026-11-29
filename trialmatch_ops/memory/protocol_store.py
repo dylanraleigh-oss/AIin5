@@ -17,7 +17,7 @@ import re
 import sqlite3
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -240,7 +240,7 @@ class TrialProtocolStore:
     ) -> dict[str, Any]:
         """Persists a coordinator-approved screening enrollment record (PHI-scrubbed)."""
         record_id = f"SCR-{uuid.uuid4().hex[:8].upper()}"
-        created_at = datetime.now(tz=timezone.utc).isoformat()
+        created_at = datetime.now(tz=UTC).isoformat()
         clean_summary = self._redactor.redact_text(rationale_summary).redacted_text
         with self._conn:
             self._conn.execute(
@@ -304,7 +304,7 @@ class TrialProtocolStore:
     ) -> str:
         """Persists a PHI-redacted long-term consolidated screening memory."""
         memory_id = f"MEM-{uuid.uuid4().hex[:10].upper()}"
-        created_at = datetime.now(tz=timezone.utc).isoformat()
+        created_at = datetime.now(tz=UTC).isoformat()
         clean_summary = self._redactor.redact_text(summary).redacted_text
         with self._conn:
             self._conn.execute(
