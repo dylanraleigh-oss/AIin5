@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars locally (gitignored) and replace with your own sandbox project ID.
+project_id                     = "your-gcp-project-id"
+region                         = "us-central1"
+environment                    = "dev"
+cloud_sql_tier                 = "db-f1-micro"
+enable_vertex_search_datastore = true
+container_image                = ""

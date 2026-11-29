@@ -1,0 +1,70 @@
+name: TrialMatch Ops CI & AgentOps Evaluation
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  test-and-evaluate:
+    name: Lint, Unit Tests & Golden Eval Harness
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify zero hardcoded API keys or secret leaks
+        run: |
+          python - << 'EOF'
+          import pathlib, re, sys
+          secret_re = re.compile(r"(AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|BEGIN PRIVATE KEY)")
+          for path in pathlib.Path(".").rglob("*"):
+              if path.is_file() and ".git" not in path.parts:
+                  text = path.read_text(errors="ignore")
+                  if secret_re.search(text):
+                      print(f"Potential secret detected in {path}")
+                      sys.exit(1)
+          print("Secret hygiene check passed.")
+          EOF
+
+      - name: Run Ruff linter
+        run: ruff check trialmatch_ops eval tests
+
+      - name: Run pytest unit & regression suite
+        run: pytest tests/
+
+      - name: Run Golden Dataset Static Evaluation Harness
+        run: python -m eval.run_eval_harness --strict
+
+  terraform-validate:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform Format Check
+        working-directory: terraform
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init & Validate
+        working-directory: terraform
+        run: |
+          terraform init -backend=false
+          terraform validate

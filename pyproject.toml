@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trialmatch-ops-agent"
+version = "1.0.0"
+description = "TrialMatch Ops: Synthetic Clinical Trial Eligibility & Site Screening Multi-Agent Copilot built with Google ADK."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "TrialMatch Ops Contributors" }]
+dependencies = [
+    "google-adk>=1.16.0",
+    "google-genai>=1.36.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "structlog>=24.4.0",
+    "opentelemetry-api>=1.28.0",
+    "opentelemetry-sdk>=1.28.0",
+    "opentelemetry-exporter-gcp-trace>=1.8.0",
+    "google-cloud-dlp>=3.25.0",
+    "google-cloud-secret-manager>=2.21.0",
+    "google-cloud-logging>=3.11.0",
+    "google-cloud-discoveryengine>=0.13.0",
+    "google-cloud-aiplatform>=1.74.0",
+    "sqlalchemy>=2.0.36",
+    "aiosqlite>=0.20.0",
+    "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+]
+
+[project.scripts]
+trialmatch-ops = "trialmatch_ops.main:cli_entrypoint"
+trialmatch-eval = "eval.run_eval_harness:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["trialmatch_ops"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
