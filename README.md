@@ -10,7 +10,7 @@
 
 **Solution:** **TrialMatch Ops** is a multi-agent Google ADK copilot that automates synthetic clinical trial pre-screening while enforcing strict healthcare governance:
 1. **De-identifies first:** Scrubs direct PHI/PII via Google Cloud DLP (Sensitive Data Protection API) + deterministic HIPAA Safe Harbor defense-in-depth before reasoning, logging, or memory writes.
-2. **Parallel hybrid screening:** Concurrently runs a fast deterministic numeric exclusion screener (**Gemini 2.5 Flash**) alongside a nuanced clinical inclusion reasoner (**Gemini 2.5 Pro**).
+2. **Parallel hybrid screening:** Concurrently runs a fast deterministic numeric exclusion screener (**Gemini 3.5 Flash-Lite**) alongside a nuanced clinical inclusion reasoner (**Gemini 4 Neon**).
 3. **Human-in-the-Loop (HITL) control:** Synthesizes a cited Coordinator Screening Brief with a Missing-Labs Checklist and enforces a mandatory ADK `request_confirmation` gate before persisting any candidate to the site screening queue.
 
 ---
@@ -20,17 +20,17 @@
 ```mermaid
 flowchart TD
     User["Clinical Research Coordinator<br/>(Synthetic Candidate Note / Query)"] --> GuardIn["ClinicalGuardrailsPlugin<br/>(Prompt Injection, HITL Bypass, Model Armor)"]
-    GuardIn --> Root["trialmatch_coordinator_agent<br/>(Root Coordinator — Gemini 2.5 Flash)"]
+    GuardIn --> Root["trialmatch_coordinator_agent<br/>(Root Coordinator — Gemini 3.5 Flash-Lite)"]
 
     Root -->|"Quick Lookup"| DirectTools["search_clinical_trial_protocols<br/>retrieve_site_screening_history"]
     Root -->|"Screen Candidate"| Pipeline["trialmatch_screening_pipeline<br/>(ADK SequentialAgent)"]
 
     subgraph Pipeline["Sequential Screening Pipeline"]
-        S1["1. deid_cohort_parser_agent<br/>(Gemini 2.5 Flash)<br/>PHI Redaction + Protocol Retrieval"]
+        S1["1. deid_cohort_parser_agent<br/>(Gemini 3.5 Flash-Lite)<br/>PHI Redaction + Protocol Retrieval"]
         S2["2. parallel_eligibility_screeners<br/>(ADK ParallelAgent)"]
-        S2A["2A. numeric_exclusion_screener_agent<br/>(Gemini 2.5 Flash)<br/>Deterministic Age/Lab Thresholds"]
-        S2B["2B. clinical_inclusion_reasoner_agent<br/>(Gemini 2.5 Pro)<br/>Qualitative Criteria & Citations"]
-        S3["3. coordinator_brief_and_enrollment_agent<br/>(Gemini 2.5 Pro)<br/>Ranked Brief + Missing-Lab Checklist + HITL Gate"]
+        S2A["2A. numeric_exclusion_screener_agent<br/>(Gemini 3.5 Flash-Lite)<br/>Deterministic Age/Lab Thresholds"]
+        S2B["2B. clinical_inclusion_reasoner_agent<br/>(Gemini 4 Neon)<br/>Qualitative Criteria & Citations"]
+        S3["3. coordinator_brief_and_enrollment_agent<br/>(Gemini 4 Neon)<br/>Ranked Brief + Missing-Lab Checklist + HITL Gate"]
 
         S1 --> S2
         S2 --> S2A
@@ -62,7 +62,7 @@ flowchart TD
 | | Persistent Session State | [`trialmatch_ops/memory/session_factory.py`](trialmatch_ops/memory/session_factory.py) (`DatabaseSessionService` for SQLite / Cloud SQL PostgreSQL + `VertexAiMemoryBankService`) and [`trialmatch_ops/memory/protocol_store.py`](trialmatch_ops/memory/protocol_store.py) (SQLite vector store + Vertex AI Search). |
 | | Async Memory Operations | [`trialmatch_ops/memory/async_memory.py`](trialmatch_ops/memory/async_memory.py) & [`trialmatch_ops/plugins/async_memory_plugin.py`](trialmatch_ops/plugins/async_memory_plugin.py) — non-blocking `asyncio.Queue` + background worker scheduled in `after_run_callback`. |
 | **3. Orchestration & Logic** | Multi-Agent Patterns | [`trialmatch_ops/agent.py`](trialmatch_ops/agent.py) — ADK Root Coordinator + `SequentialAgent` + `ParallelAgent` composing 4 specialized `LlmAgent`s. |
-| | Strategic Model Routing | [`trialmatch_ops/config.py`](trialmatch_ops/config.py) (`ModelRouter` & `TaskComplexity`) — routes fast parsing/filtering to `gemini-2.5-flash` and clinical inclusion reasoning/synthesis to `gemini-2.5-pro`. |
+| | Strategic Model Routing | [`trialmatch_ops/config.py`](trialmatch_ops/config.py) (`ModelRouter` & `TaskComplexity`) — routes fast parsing/filtering to `gemini-3.5-flash-lite` and clinical inclusion reasoning/synthesis to `gemini-4-neon`. |
 | | Guardrails & Policy Plugins | [`trialmatch_ops/plugins/guardrails_plugin.py`](trialmatch_ops/plugins/guardrails_plugin.py) — ADK `BasePlugin` blocking prompt injections / HITL bypasses (`before_model_callback`, optional Google Cloud Model Armor) + automated output self-evaluation (`after_model_callback`). |
 | | Human-in-the-Loop Hooks | `enqueue_candidate_for_coordinator_screening` in [`trialmatch_ops/tools/screening_tools.py`](trialmatch_ops/tools/screening_tools.py) calling `tool_context.request_confirmation(...)` with `ResumabilityConfig(is_resumable=True)` on `App`. |
 | **4. Observability & Tracing** | Structured JSON Logging | [`trialmatch_ops/observability/logging_config.py`](trialmatch_ops/observability/logging_config.py) — `structlog` JSON renderer (Cloud Logging compatible `severity`/`timestamp`) with mandatory PHI-scrubbing processor. |

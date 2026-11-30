@@ -1,8 +1,9 @@
 """Runtime configuration and Strategic Model Routing for TrialMatch Ops.
 
 Routes latency-sensitive extraction, retrieval, numeric screening, and history
-compaction tasks to Gemini Flash while reserving Gemini Pro for nuanced clinical
-inclusion reasoning and coordinator brief synthesis.
+compaction tasks to a lightweight Flash-Lite model (`gemini-3.5-flash-lite`)
+while reserving deep reasoning (`gemini-4-neon`) for nuanced clinical inclusion
+evaluation and coordinator brief synthesis.
 """
 
 from __future__ import annotations
@@ -96,10 +97,10 @@ def load_config() -> TrialMatchConfig:
     """Loads TrialMatchConfig from environment variables with safe defaults."""
     return TrialMatchConfig(
         project_id=os.getenv("GOOGLE_CLOUD_PROJECT", ""),
-        location=os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1"),
+        location=os.getenv("GOOGLE_CLOUD_LOCATION", "global"),
         use_vertex_ai=os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "TRUE").upper() == "TRUE",
-        fast_model=os.getenv("TRIALMATCH_FAST_MODEL", "gemini-2.5-flash"),
-        reasoning_model=os.getenv("TRIALMATCH_REASONING_MODEL", "gemini-2.5-pro"),
+        fast_model=os.getenv("TRIALMATCH_FAST_MODEL", "gemini-3.5-flash-lite"),
+        reasoning_model=os.getenv("TRIALMATCH_REASONING_MODEL", "gemini-4-neon"),
         session_db_url=os.getenv(
             "TRIALMATCH_SESSION_DB_URL",
             "sqlite+aiosqlite:///./trialmatch_sessions.db",

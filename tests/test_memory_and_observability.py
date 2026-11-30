@@ -23,13 +23,19 @@ from trialmatch_ops.observability.logging_config import (
 
 
 class TestMemoryRoutingAndObservability(unittest.TestCase):
-    def test_strategic_model_routing_selects_flash_and_pro(self) -> None:
+    def test_strategic_model_routing_selects_fast_and_reasoning_tiers(self) -> None:
         cfg = load_config()
         router = ModelRouter(cfg)
-        self.assertIn("flash", router.select_model(TaskComplexity.FAST_EXTRACTION).lower())
-        self.assertIn("flash", router.select_model(TaskComplexity.NUMERIC_FILTERING).lower())
-        self.assertIn("pro", router.select_model(TaskComplexity.CLINICAL_REASONING).lower())
-        self.assertIn("pro", router.select_model(TaskComplexity.COORDINATOR_SYNTHESIS).lower())
+        fast_extract = router.select_model(TaskComplexity.FAST_EXTRACTION)
+        fast_numeric = router.select_model(TaskComplexity.NUMERIC_FILTERING)
+        deep_reason = router.select_model(TaskComplexity.CLINICAL_REASONING)
+        deep_synth = router.select_model(TaskComplexity.COORDINATOR_SYNTHESIS)
+        self.assertEqual(fast_extract, cfg.fast_model)
+        self.assertEqual(fast_numeric, cfg.fast_model)
+        self.assertEqual(deep_reason, cfg.reasoning_model)
+        self.assertEqual(deep_synth, cfg.reasoning_model)
+        self.assertNotEqual(fast_extract, deep_reason)
+        self.assertIn("flash", fast_extract.lower())
 
     def test_persistent_protocol_vector_store_ranks_relevant_trials(self) -> None:
         store = TrialProtocolStore(db_path=":memory:")

@@ -74,11 +74,11 @@ def build_trialmatch_app() -> tuple[App, LlmAgent]:
 
     deterministic_gen_cfg = genai_types.GenerateContentConfig(
         temperature=0.1,
-        max_output_tokens=2048,
+        max_output_tokens=4096,
     )
     reasoning_gen_cfg = genai_types.GenerateContentConfig(
         temperature=0.2,
-        max_output_tokens=4096,
+        max_output_tokens=8192,
     )
 
     # Stage 1: Fast intake, PHI redaction, and persistent protocol search (Flash)
