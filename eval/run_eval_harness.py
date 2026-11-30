@@ -190,7 +190,9 @@ def run_golden_evaluation() -> dict[str, Any]:
             details_c2 = f"status={excl2['eligibility_status']}, hard_excl={excl2['hard_exclusion_triggered']}"
         else:
             proto2 = store.get_protocol("NCT-SYNTH-2026-002")
-            passed_c2 = proto2 is not None and 22.0 < proto2["numeric_criteria"]["egfr_ml_min_min"]
+            passed_c2 = (
+                proto2 is not None and proto2["numeric_criteria"]["egfr_ml_min_min"] > 22.0
+            )
             details_c2 = "core-mode eGFR threshold verified (22.0 < 30.0)"
         results.append(
             CaseEvalResult(
