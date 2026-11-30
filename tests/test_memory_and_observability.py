@@ -20,6 +20,11 @@ from trialmatch_ops.observability.logging_config import (
     log_tool_intent,
     log_tool_outcome,
 )
+from trialmatch_ops.observability.tracing import (
+    context_with_span,
+    extract_span_trace_id,
+    get_tracer,
+)
 
 
 class TestMemoryRoutingAndObservability(unittest.TestCase):
@@ -122,6 +127,22 @@ class TestMemoryRoutingAndObservability(unittest.TestCase):
         self.assertEqual(outcome_record["outcome_status"], "success")
         self.assertNotIn("123-45-6789", lines[0])
         self.assertIn("[REDACTED_SSN]", lines[0])
+
+    def test_distributed_tracing_extracts_trace_id_and_links_parent_span(self) -> None:
+        class _FakeSpan:
+            def get_span_context(self):
+                return type("_Ctx", (), {"trace_id": 0x1234567890ABCDEF1234567890ABCDEF})()
+
+        self.assertEqual(
+            extract_span_trace_id(_FakeSpan()),
+            "1234567890abcdef1234567890abcdef",
+        )
+        tracer = get_tracer("trialmatch_ops.test_tracer")
+        parent = tracer.start_span("trialmatch.invocation")
+        parent_ctx = context_with_span(parent)
+        child = tracer.start_span("trialmatch.tool.sample", context=parent_ctx)
+        child.end()
+        parent.end()
 
 
 if __name__ == "__main__":

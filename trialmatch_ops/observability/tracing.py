@@ -108,13 +108,35 @@ def get_tracer(name: str = "trialmatch_ops") -> Any:
 def get_current_trace_id() -> str:
     """Returns the hex trace ID of the active OpenTelemetry span, if any."""
     with suppress(Exception):
-        from opentelemetry import trace  # type: ignore[import-untyped]
+        from opentelemetry import trace
 
         span = trace.get_current_span()
         ctx = span.get_span_context()
         if ctx and ctx.trace_id:
             return format(ctx.trace_id, "032x")
     return ""
+
+
+def extract_span_trace_id(span: Any | None) -> str:
+    """Extracts the 32-char hex trace ID from a span, falling back to active context."""
+    if span is not None and hasattr(span, "get_span_context"):
+        with suppress(Exception):
+            ctx = span.get_span_context()
+            trace_id = getattr(ctx, "trace_id", 0)
+            if trace_id:
+                return format(trace_id, "032x")
+    return get_current_trace_id()
+
+
+def context_with_span(span: Any | None) -> Any | None:
+    """Builds an OpenTelemetry Context carrying `span` for explicit parent-child linking."""
+    if span is None:
+        return None
+    with suppress(ImportError):
+        from opentelemetry import trace
+
+        return trace.set_span_in_context(span)
+    return None
 
 
 @contextmanager

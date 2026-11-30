@@ -1,14 +1,14 @@
 """TrialMatch Ops Multi-Agent ADK Orchestration & App Definition.
 
 Architecture (ADK Coordinator + SequentialAgent + ParallelAgent):
-    trialmatch_coordinator_agent (Root Coordinator — Gemini Flash)
+    trialmatch_coordinator_agent (Root Coordinator — Gemini 3.5 Flash-Lite)
       ├── Direct read tools: search_clinical_trial_protocols, retrieve_site_screening_history
       └── trialmatch_screening_pipeline (SequentialAgent)
-            ├── 1. deid_cohort_parser_agent (Gemini Flash — PHI scrubbing + protocol retrieval)
+            ├── 1. deid_cohort_parser_agent (Gemini 3.5 Flash-Lite — PHI scrubbing + protocol retrieval)
             ├── 2. parallel_eligibility_screeners (ParallelAgent)
-            │     ├── numeric_exclusion_screener_agent (Gemini Flash — deterministic thresholds)
-            │     └── clinical_inclusion_reasoner_agent (Gemini Pro — nuanced clinical reasoning)
-            └── 3. coordinator_brief_and_enrollment_agent (Gemini Pro — ranked brief + HITL gate)
+            │     ├── numeric_exclusion_screener_agent (Gemini 3.5 Flash-Lite — deterministic thresholds)
+            │     └── clinical_inclusion_reasoner_agent (Gemini 4 Neon — nuanced clinical reasoning)
+            └── 3. coordinator_brief_and_enrollment_agent (Gemini 4 Neon — ranked brief + HITL gate)
 
 App-Level AgentOps Configuration:
 - `EventsCompactionConfig`: Sliding-window + token-threshold history compaction.
@@ -81,7 +81,7 @@ def build_trialmatch_app() -> tuple[App, LlmAgent]:
         max_output_tokens=8192,
     )
 
-    # Stage 1: Fast intake, PHI redaction, and persistent protocol search (Flash)
+    # Stage 1: Fast intake, PHI redaction, and persistent protocol search (Fast tier)
     deid_cohort_parser_agent = LlmAgent(
         name="deid_cohort_parser_agent",
         model=fast_model,
@@ -98,7 +98,7 @@ def build_trialmatch_app() -> tuple[App, LlmAgent]:
         output_key="deidentified_cohort_context",
     )
 
-    # Stage 2A (Parallel): Fast deterministic numeric exclusion screening (Flash)
+    # Stage 2A (Parallel): Fast deterministic numeric exclusion screening (Fast tier)
     numeric_exclusion_screener_agent = LlmAgent(
         name="numeric_exclusion_screener_agent",
         model=router.select_model(TaskComplexity.NUMERIC_FILTERING),
@@ -112,7 +112,7 @@ def build_trialmatch_app() -> tuple[App, LlmAgent]:
         output_key="numeric_exclusion_report",
     )
 
-    # Stage 2B (Parallel): Deep nuanced clinical inclusion reasoning (Pro)
+    # Stage 2B (Parallel): Deep nuanced clinical inclusion reasoning (Reasoning tier)
     clinical_inclusion_reasoner_agent = LlmAgent(
         name="clinical_inclusion_reasoner_agent",
         model=reasoning_model,
@@ -129,7 +129,8 @@ def build_trialmatch_app() -> tuple[App, LlmAgent]:
         name="parallel_eligibility_screeners",
         description=(
             "Concurrently executes deterministic numeric exclusion filtering "
-            "(Gemini Flash) and nuanced qualitative inclusion reasoning (Gemini Pro)."
+            "(Gemini 3.5 Flash-Lite) and nuanced qualitative inclusion reasoning "
+            "(Gemini 4 Neon)."
         ),
         sub_agents=[
             numeric_exclusion_screener_agent,
@@ -137,7 +138,7 @@ def build_trialmatch_app() -> tuple[App, LlmAgent]:
         ],
     )
 
-    # Stage 3: Coordinator brief synthesis + HITL screening enrollment hook (Pro)
+    # Stage 3: Coordinator brief synthesis + HITL screening enrollment hook (Reasoning tier)
     coordinator_brief_and_enrollment_agent = LlmAgent(
         name="coordinator_brief_and_enrollment_agent",
         model=router.select_model(TaskComplexity.COORDINATOR_SYNTHESIS),

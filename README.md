@@ -133,9 +133,26 @@ printf '%s' "postgresql+asyncpg://user:pass@/trialmatch_sessions" | \
   gcloud secrets versions add trialmatch-session-db-url --data-file=-
 ```
 
-### Option B: Google Cloud Agent Starter Pack CLI
-You can also pair this repository directly with Google's [Agent Starter Pack](https://github.com/GoogleCloudPlatform/agent-starter-pack) CLI to target **Vertex AI Agent Engine** or **Cloud Run** with managed CI/CD:
+### Option B: Google Cloud ADK CLI & Agent Starter Pack
+Deploy directly using the official ADK CLI or enhance with Google's [Agent Starter Pack](https://github.com/GoogleCloudPlatform/agent-starter-pack) CLI for managed **Vertex AI Agent Engine** or **Cloud Run** deployments with CI/CD:
 ```bash
+# Deploy directly to Cloud Run via ADK CLI
+adk deploy cloud_run \
+  --project="${GOOGLE_CLOUD_PROJECT}" \
+  --region="us-central1" \
+  --service_name="trialmatch-ops" \
+  --with_ui \
+  trialmatch_ops
+
+# Or deploy to Vertex AI Agent Engine via ADK CLI
+adk deploy agent_engine \
+  --project="${GOOGLE_CLOUD_PROJECT}" \
+  --region="us-central1" \
+  --staging_bucket="gs://${GOOGLE_CLOUD_PROJECT}-trialmatch-staging" \
+  --display_name="TrialMatch Ops" \
+  trialmatch_ops
+
+# Or scaffold managed IaC + CI/CD via Agent Starter Pack CLI
 uvx agent-starter-pack enhance . --adk -d agent_engine
 ```
 
@@ -147,7 +164,7 @@ uvx agent-starter-pack enhance . --adk -d agent_engine
 AIin5/
 ├── trialmatch_ops/
 │   ├── agent.py                  # Root Coordinator, SequentialAgent, ParallelAgent, ADK App
-│   ├── config.py                 # Settings + Strategic Model Routing (Flash vs. Pro)
+│   ├── config.py                 # Settings + Strategic Model Routing (gemini-3.5-flash-lite vs. gemini-4-neon)
 │   ├── prompts.py                # System Constitution & per-agent instructions
 │   ├── schemas.py                # Strict Pydantic v2 input/output JSON schemas
 │   ├── main.py                   # CLI runner with persistent sessions & HITL display

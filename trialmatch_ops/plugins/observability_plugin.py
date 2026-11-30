@@ -21,7 +21,12 @@ from trialmatch_ops.observability.logging_config import (
     log_tool_intent,
     log_tool_outcome,
 )
-from trialmatch_ops.observability.tracing import get_current_trace_id, get_tracer
+from trialmatch_ops.observability.tracing import (
+    context_with_span,
+    extract_span_trace_id,
+    get_current_trace_id,
+    get_tracer,
+)
 from trialmatch_ops.security.phi_redactor import PhiRedactor
 
 
@@ -61,7 +66,7 @@ class AgentObservabilityPlugin(BasePlugin):
             "agent_invocation_started",
             session_id=session_id,
             invocation_id=invocation_id,
-            trace_id=get_current_trace_id(),
+            trace_id=extract_span_trace_id(span),
         )
         return None
 
@@ -70,13 +75,14 @@ class AgentObservabilityPlugin(BasePlugin):
         session = getattr(invocation_context, "session", None)
         session_id = getattr(session, "id", "unknown")
         span = self._active_spans.pop(f"run:{invocation_id}", None)
+        trace_id = extract_span_trace_id(span)
         if span is not None and hasattr(span, "end"):
             span.end()
         self._logger.info(
             "agent_invocation_completed",
             session_id=session_id,
             invocation_id=invocation_id,
-            trace_id=get_current_trace_id(),
+            trace_id=trace_id,
         )
 
     async def before_tool_callback(
@@ -95,8 +101,11 @@ class AgentObservabilityPlugin(BasePlugin):
         session_id = getattr(getattr(inv_ctx, "session", None), "id", "unknown")
         invocation_id = getattr(inv_ctx, "invocation_id", "unknown")
 
+        parent_span = self._active_spans.get(f"run:{invocation_id}")
+        parent_ctx = context_with_span(parent_span)
         span = self._tracer.start_span(
             f"trialmatch.tool.{tool_name}",
+            context=parent_ctx,
             attributes={
                 "trialmatch.agent_name": str(agent_name),
                 "trialmatch.tool_name": str(tool_name),
@@ -104,6 +113,7 @@ class AgentObservabilityPlugin(BasePlugin):
             },
         )
         self._active_spans[key] = span
+        trace_id = extract_span_trace_id(span) or extract_span_trace_id(parent_span)
 
         log_tool_intent(
             self._logger,
@@ -112,7 +122,7 @@ class AgentObservabilityPlugin(BasePlugin):
             tool_args=tool_args,
             session_id=str(session_id),
             invocation_id=str(invocation_id),
-            trace_id=get_current_trace_id(),
+            trace_id=trace_id,
         )
         return None
 
@@ -140,6 +150,7 @@ class AgentObservabilityPlugin(BasePlugin):
             else "success"
         )
         span = self._active_spans.pop(key, None)
+        trace_id = extract_span_trace_id(span)
         if span is not None:
             if hasattr(span, "set_attribute"):
                 span.set_attribute("trialmatch.outcome_status", outcome_status)
@@ -156,7 +167,7 @@ class AgentObservabilityPlugin(BasePlugin):
             session_id=str(session_id),
             invocation_id=str(invocation_id),
             result_summary=result,
-            trace_id=get_current_trace_id(),
+            trace_id=trace_id,
         )
         return None
 
@@ -179,6 +190,7 @@ class AgentObservabilityPlugin(BasePlugin):
         invocation_id = getattr(inv_ctx, "invocation_id", "unknown")
 
         span = self._active_spans.pop(key, None)
+        trace_id = extract_span_trace_id(span)
         if span is not None:
             if hasattr(span, "record_exception"):
                 span.record_exception(error)
@@ -194,7 +206,7 @@ class AgentObservabilityPlugin(BasePlugin):
             session_id=str(session_id),
             invocation_id=str(invocation_id),
             error_message=str(error),
-            trace_id=get_current_trace_id(),
+            trace_id=trace_id,
         )
         return {
             "status": "error",

@@ -164,7 +164,15 @@ resource "google_cloud_run_v2_service" "trialmatch_service" {
       }
       env {
         name  = "GOOGLE_CLOUD_LOCATION"
-        value = var.region
+        value = "global"
+      }
+      env {
+        name  = "TRIALMATCH_FAST_MODEL"
+        value = "gemini-3.5-flash-lite"
+      }
+      env {
+        name  = "TRIALMATCH_REASONING_MODEL"
+        value = "gemini-4-neon"
       }
       env {
         name  = "GOOGLE_GENAI_USE_VERTEXAI"
