@@ -20,6 +20,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from pydantic import ValidationError
@@ -46,6 +49,28 @@ from trialmatch_ops.schemas import (
 from trialmatch_ops.security.phi_redactor import PhiRedactor
 
 _REDACTOR = PhiRedactor()
+_STORE_OVERRIDE: ContextVar[TrialProtocolStore | None] = ContextVar(
+    "trialmatch_protocol_store_override", default=None
+)
+
+
+@contextmanager
+def override_protocol_store(store: TrialProtocolStore) -> Iterator[TrialProtocolStore]:
+    """Context manager for injecting an isolated TrialProtocolStore in tests/evals.
+
+    Keeps ADK tool function signatures strictly JSON-schema compatible (no
+    non-serializable DB connection objects exposed in LLM tool declarations).
+    """
+    token = _STORE_OVERRIDE.set(store)
+    try:
+        yield store
+    finally:
+        _STORE_OVERRIDE.reset(token)
+
+
+def _resolve_protocol_store() -> TrialProtocolStore:
+    override = _STORE_OVERRIDE.get()
+    return override if override is not None else get_protocol_store()
 
 
 def _guided_error(
@@ -206,8 +231,6 @@ def search_clinical_trial_protocols(
     clinical_query: str,
     therapeutic_area: str = "all",
     max_results: int = 3,
-    *,
-    store: TrialProtocolStore | None = None,
 ) -> dict[str, Any]:
     """Searches persistent clinical trial protocol storage using semantic/vector matching.
 
@@ -221,7 +244,6 @@ def search_clinical_trial_protocols(
         therapeutic_area: Therapeutic domain filter; must be one of "all",
             "oncology", "cardiology", "endocrinology", or "immunology".
         max_results: Maximum number of ranked trial protocols to return (1-10).
-        store: Optional injected TrialProtocolStore (used in tests/DI).
 
     Returns:
         A strict `ProtocolSearchOutput` dict with ranked `TrialProtocolMatch`
@@ -254,7 +276,7 @@ def search_clinical_trial_protocols(
                 ],
             )
 
-        active_store = store or get_protocol_store()
+        active_store = _resolve_protocol_store()
         backend, raw_matches = active_store.search_protocols(
             validated.clinical_query,
             therapeutic_area=validated.therapeutic_area,
@@ -275,8 +297,6 @@ def evaluate_numeric_exclusion_criteria(
     hba1c_percent: float | None = None,
     alt_u_l: float | None = None,
     platelets_k_ul: float | None = None,
-    *,
-    store: TrialProtocolStore | None = None,
 ) -> dict[str, Any]:
     """Deterministically evaluates hard numeric age and laboratory exclusion cutoffs.
 
@@ -293,7 +313,6 @@ def evaluate_numeric_exclusion_criteria(
         hba1c_percent: Candidate HbA1c percentage (3.0-20.0), or None if missing.
         alt_u_l: Candidate ALT liver enzyme in U/L (0-5000), or None if missing.
         platelets_k_ul: Candidate platelet count in K/uL (0-2000), or None if missing.
-        store: Optional injected TrialProtocolStore (used in tests/DI).
 
     Returns:
         A strict `NumericExclusionOutput` dict detailing per-criterion PASS/FAIL/
@@ -303,7 +322,7 @@ def evaluate_numeric_exclusion_criteria(
     with trace_span(
         "tool.evaluate_numeric_exclusion_criteria", {"trial_id": trial_id}
     ):
-        active_store = store or get_protocol_store()
+        active_store = _resolve_protocol_store()
         valid_ids = active_store.list_trial_ids()
 
         try:
@@ -443,8 +462,6 @@ def retrieve_site_screening_history(
     candidate_id: str | None = None,
     trial_id: str | None = None,
     limit: int = 10,
-    *,
-    store: TrialProtocolStore | None = None,
 ) -> dict[str, Any]:
     """Retrieves persisted de-identified site screening and enrollment queue history.
 
@@ -456,7 +473,6 @@ def retrieve_site_screening_history(
             (e.g., "SYNTH-PT-001").
         trial_id: Optional synthetic trial ID filter (e.g., "NCT-SYNTH-2026-001").
         limit: Maximum number of recent records to return (1-50).
-        store: Optional injected TrialProtocolStore (used in tests/DI).
 
     Returns:
         A strict `ScreeningHistoryOutput` dict with matching records, or a
@@ -479,7 +495,7 @@ def retrieve_site_screening_history(
                 ),
             )
 
-        active_store = store or get_protocol_store()
+        active_store = _resolve_protocol_store()
         rows = active_store.query_screening_history(
             candidate_id=validated.candidate_id,
             trial_id=validated.trial_id,
@@ -496,8 +512,6 @@ def enqueue_candidate_for_coordinator_screening(
     rationale_summary: str,
     missing_labs_checklist: list[str] | None = None,
     tool_context: Any | None = None,
-    *,
-    store: TrialProtocolStore | None = None,
 ) -> dict[str, Any]:
     """Enqueues a de-identified candidate into the site screening queue (HUMAN-IN-THE-LOOP GATE).
 
@@ -517,7 +531,6 @@ def enqueue_candidate_for_coordinator_screening(
             prior to formal patient consent.
         tool_context: ADK `ToolContext` injected automatically by the ADK Runner
             to manage HITL confirmation state (`tool_confirmation`).
-        store: Optional injected TrialProtocolStore (used in tests/DI).
 
     Returns:
         An `EnqueueCandidateOutput` dict indicating whether execution paused for
@@ -528,7 +541,7 @@ def enqueue_candidate_for_coordinator_screening(
         "tool.enqueue_candidate_for_coordinator_screening",
         {"candidate_id": candidate_id, "trial_id": trial_id},
     ):
-        active_store = store or get_protocol_store()
+        active_store = _resolve_protocol_store()
         valid_ids = active_store.list_trial_ids()
 
         try:

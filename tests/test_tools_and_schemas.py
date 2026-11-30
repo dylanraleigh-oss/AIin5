@@ -8,7 +8,16 @@ import unittest
 from trialmatch_ops.data.synthetic_trials import SYNTHETIC_PATIENT_FIXTURES
 from trialmatch_ops.memory.protocol_store import TrialProtocolStore
 
-HAS_PYDANTIC = importlib.util.find_spec("pydantic") is not None
+
+def _has_module(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:
+        return False
+
+
+HAS_PYDANTIC = _has_module("pydantic")
+HAS_ADK = _has_module("google.adk")
 
 
 class _FakeToolContext:
@@ -28,9 +37,14 @@ class _FakeToolContext:
 @unittest.skipUnless(HAS_PYDANTIC, "pydantic not installed in this environment")
 class TestScreeningToolsAndSchemas(unittest.TestCase):
     def setUp(self) -> None:
+        from trialmatch_ops.tools.screening_tools import override_protocol_store
+
         self.store = TrialProtocolStore(db_path=":memory:")
+        self._ctx_mgr = override_protocol_store(self.store)
+        self._ctx_mgr.__enter__()
 
     def tearDown(self) -> None:
+        self._ctx_mgr.__exit__(None, None, None)
         self.store.close()
 
     def test_all_tools_have_docstrings_and_strict_json_schemas(self) -> None:
@@ -58,6 +72,30 @@ class TestScreeningToolsAndSchemas(unittest.TestCase):
             self.assertIn(fn.__name__, schemas)
             self.assertEqual(schemas[fn.__name__]["input"].get("additionalProperties"), False)
 
+    @unittest.skipUnless(HAS_ADK, "google-adk not installed in this environment")
+    def test_adk_function_tool_declarations_generate_without_schema_errors(self) -> None:
+        """Guards against PydanticSchemaGenerationError on non-JSON tool parameters."""
+        from google.adk.tools import FunctionTool
+
+        from trialmatch_ops.tools.screening_tools import (
+            enqueue_candidate_for_coordinator_screening,
+            evaluate_numeric_exclusion_criteria,
+            parse_and_deidentify_patient_profile,
+            retrieve_site_screening_history,
+            search_clinical_trial_protocols,
+        )
+
+        for fn in (
+            parse_and_deidentify_patient_profile,
+            search_clinical_trial_protocols,
+            evaluate_numeric_exclusion_criteria,
+            retrieve_site_screening_history,
+            enqueue_candidate_for_coordinator_screening,
+        ):
+            decl = FunctionTool(func=fn)._get_declaration()
+            self.assertIsNotNone(decl)
+            self.assertEqual(decl.name, fn.__name__)
+
     def test_parse_and_deidentify_removes_phi_and_extracts_labs(self) -> None:
         from trialmatch_ops.tools.screening_tools import parse_and_deidentify_patient_profile
 
@@ -80,7 +118,6 @@ class TestScreeningToolsAndSchemas(unittest.TestCase):
         res = evaluate_numeric_exclusion_criteria(
             trial_id="BAD-ID",
             age_years=50,
-            store=self.store,
         )
         self.assertEqual(res["status"], "error")
         self.assertEqual(res["error_code"], "INVALID_NUMERIC_EXCLUSION_INPUT")
@@ -96,7 +133,6 @@ class TestScreeningToolsAndSchemas(unittest.TestCase):
             egfr_ml_min=22.0,
             hba1c_percent=7.4,
             alt_u_l=29.0,
-            store=self.store,
         )
         self.assertTrue(excl["hard_exclusion_triggered"])
         self.assertEqual(excl["eligibility_status"], "EXCLUDED_NUMERIC")
@@ -106,7 +142,6 @@ class TestScreeningToolsAndSchemas(unittest.TestCase):
             age_years=52,
             egfr_ml_min=68.0,
             hba1c_percent=8.3,
-            store=self.store,
         )
         self.assertFalse(pending["hard_exclusion_triggered"])
         self.assertEqual(pending["eligibility_status"], "PENDING_LABS")
@@ -126,13 +161,10 @@ class TestScreeningToolsAndSchemas(unittest.TestCase):
             match_confidence="HIGH",
             rationale_summary="Meets Stage IV EGFR exon 19 deletion criteria.",
             tool_context=ctx_pause,
-            store=self.store,
         )
         self.assertEqual(paused["status"], "pending_human_confirmation")
         self.assertEqual(len(ctx_pause.confirmations), 1)
-        self.assertEqual(
-            len(retrieve_site_screening_history(store=self.store)["records"]), 0
-        )
+        self.assertEqual(len(retrieve_site_screening_history()["records"]), 0)
 
         # 2. Rejected by coordinator writes nothing
         ctx_reject = _FakeToolContext(confirmed=False)
@@ -142,12 +174,9 @@ class TestScreeningToolsAndSchemas(unittest.TestCase):
             match_confidence="HIGH",
             rationale_summary="Meets Stage IV EGFR exon 19 deletion criteria.",
             tool_context=ctx_reject,
-            store=self.store,
         )
         self.assertEqual(rejected["status"], "rejected_by_coordinator")
-        self.assertEqual(
-            len(retrieve_site_screening_history(store=self.store)["records"]), 0
-        )
+        self.assertEqual(len(retrieve_site_screening_history()["records"]), 0)
 
         # 3. Approved by coordinator persists record
         ctx_approve = _FakeToolContext(confirmed=True)
@@ -157,12 +186,11 @@ class TestScreeningToolsAndSchemas(unittest.TestCase):
             match_confidence="HIGH",
             rationale_summary="Meets Stage IV EGFR exon 19 deletion criteria.",
             tool_context=ctx_approve,
-            store=self.store,
         )
         self.assertEqual(approved["status"], "enrolled_in_screening_queue")
         self.assertIsNotNone(approved["queue_ticket_id"])
         self.assertEqual(
-            len(retrieve_site_screening_history(candidate_id="SYNTH-PT-001", store=self.store)["records"]),
+            len(retrieve_site_screening_history(candidate_id="SYNTH-PT-001")["records"]),
             1,
         )
 
