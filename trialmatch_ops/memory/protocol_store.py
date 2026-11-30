@@ -137,7 +137,7 @@ class TrialProtocolStore:
         if not (self._project_id and self._vertex_datastore_id):
             return None
         try:
-            from google.cloud import discoveryengine_v1 as discoveryengine  # type: ignore[import-untyped]
+            from google.cloud import discoveryengine_v1 as discoveryengine
 
             client = discoveryengine.SearchServiceClient()
             serving_config = (
@@ -322,18 +322,19 @@ class TrialProtocolStore:
     ) -> list[dict[str, Any]]:
         """Reads persisted long-term memories (for recall and verification)."""
         if session_id:
-            rows = self._conn.execute(
+            sql = (
                 "SELECT memory_id, session_id, candidate_id, summary, created_at "
                 "FROM consolidated_memories WHERE session_id = ? "
-                "ORDER BY created_at DESC LIMIT ?",
-                (session_id, limit),
-            ).fetchall()
+                "ORDER BY created_at DESC LIMIT ?"
+            )
+            params: tuple[Any, ...] = (session_id, limit)
         else:
-            rows = self._conn.execute(
+            sql = (
                 "SELECT memory_id, session_id, candidate_id, summary, created_at "
-                "FROM consolidated_memories ORDER BY created_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+                "FROM consolidated_memories ORDER BY created_at DESC LIMIT ?"
+            )
+            params = (limit,)
+        rows = self._conn.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
 
     def close(self) -> None:

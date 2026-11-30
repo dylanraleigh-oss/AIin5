@@ -12,6 +12,7 @@ from trialmatch_ops.security.secret_manager import (
     SecretResolutionError,
 )
 
+
 def _has_module(name: str) -> bool:
     try:
         return importlib.util.find_spec(name) is not None

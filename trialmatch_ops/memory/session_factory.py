@@ -33,9 +33,7 @@ def build_session_service(config: TrialMatchConfig) -> Any:
 def build_memory_service(config: TrialMatchConfig) -> Any:
     """Builds VertexAiMemoryBankService in GCP or InMemoryMemoryService locally."""
     if config.project_id and config.agent_engine_id:
-        from google.adk.memory import (  # type: ignore[import-untyped]
-            VertexAiMemoryBankService,
-        )
+        from google.adk.memory import VertexAiMemoryBankService
 
         logger.info(
             "initializing_memory_service",

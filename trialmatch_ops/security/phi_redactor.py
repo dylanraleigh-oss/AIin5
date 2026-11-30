@@ -218,10 +218,11 @@ class PhiRedactor:
             sanitized: dict[str, Any] = {}
             for key, value in payload.items():
                 key_lower = str(key).lower()
-                if key_lower in _SENSITIVE_FIELD_NAMES and value not in (None, ""):
-                    sanitized[key] = f"[REDACTED_{key_lower.upper()}]"
-                else:
-                    sanitized[key] = self.redact_payload(value)
+                sanitized[key] = (
+                    f"[REDACTED_{key_lower.upper()}]"
+                    if key_lower in _SENSITIVE_FIELD_NAMES and value not in (None, "")
+                    else self.redact_payload(value)
+                )
             return sanitized
         if isinstance(payload, list):
             return [self.redact_payload(item) for item in payload]

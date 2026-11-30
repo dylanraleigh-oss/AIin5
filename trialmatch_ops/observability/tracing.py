@@ -26,12 +26,18 @@ class _NoOpSpan:
     def record_exception(self, _exc: BaseException) -> None:
         return None
 
+    def end(self) -> None:
+        return None
+
     def get_span_context(self) -> Any:
         return type("_Ctx", (), {"trace_id": 0})()
 
 
 class _NoOpTracer:
     """Fallback tracer preserving context-manager semantics offline."""
+
+    def start_span(self, _name: str, **_kwargs: Any) -> _NoOpSpan:
+        return _NoOpSpan()
 
     @contextmanager
     def start_as_current_span(self, _name: str, **_kwargs: Any) -> Iterator[_NoOpSpan]:
@@ -50,16 +56,16 @@ def configure_distributed_tracing(
         return
 
     with suppress(ImportError):
-        from opentelemetry import trace  # type: ignore[import-untyped]
-        from opentelemetry.sdk.resources import Resource  # type: ignore[import-untyped]
-        from opentelemetry.sdk.trace import TracerProvider  # type: ignore[import-untyped]
-        from opentelemetry.sdk.trace.export import BatchSpanProcessor  # type: ignore[import-untyped]
+        from opentelemetry import trace
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
         if enable_cloud_trace and project_id:
             try:
                 # Prefer native ADK GCP OpenTelemetry exporters when available.
-                from google.adk.telemetry.google_cloud import get_gcp_exporters  # type: ignore[import-untyped]
-                from google.adk.telemetry.setup import maybe_set_otel_providers  # type: ignore[import-untyped]
+                from google.adk.telemetry.google_cloud import get_gcp_exporters
+                from google.adk.telemetry.setup import maybe_set_otel_providers
 
                 otel_hooks = get_gcp_exporters(
                     enable_cloud_tracing=True,
@@ -71,9 +77,7 @@ def configure_distributed_tracing(
                 return
             except Exception:
                 # Fallback directly to opentelemetry-exporter-gcp-trace.
-                from opentelemetry.exporter.cloud_trace import (  # type: ignore[import-untyped]
-                    CloudTraceSpanExporter,
-                )
+                from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
 
                 resource = Resource.create({"service.name": service_name})
                 provider = TracerProvider(resource=resource)
